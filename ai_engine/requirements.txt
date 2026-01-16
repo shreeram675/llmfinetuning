@@ -1,0 +1,9 @@
+pandas
+datasets
+torch
+transformers
+trl
+peft
+accelerate
+bitsandbytes
+# unsloth # Unsloth might not install easily on Mac without CUDA, keeping it commented or optional for pre-processing
