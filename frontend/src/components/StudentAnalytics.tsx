@@ -13,6 +13,7 @@ import {
     LineChart,
     Line,
 } from "recharts";
+import { API_BASE_URL } from "@/lib/api";
 
 interface SubjectPerformance {
     subject: string;
@@ -42,7 +43,7 @@ export default function StudentAnalytics() {
                 }
 
                 // Use 127.0.0.1 to avoid Mac localhost resolution issues
-                const res = await fetch("http://127.0.0.1:8000/users/analytics", {
+                const res = await fetch(`${API_BASE_URL}/users/analytics`, {
                     headers: {
                         Authorization: `Bearer ${token}`,
                     },

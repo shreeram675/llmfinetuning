@@ -2,7 +2,9 @@
 import google.generativeai as genai
 import os
 
-api_key = "AIzaSyDGq6fKoFAA6PlEPKRPFuzdugFkjFjRv5E"
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    raise RuntimeError("Set GEMINI_API_KEY before running this script.")
 
 print(f"Testing Key: {api_key}")
 

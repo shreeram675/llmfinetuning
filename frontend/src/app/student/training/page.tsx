@@ -2,6 +2,13 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { API_BASE_URL } from '@/lib/api';
+import type { Question, SubmissionAnswer } from '@/lib/types';
+
+interface TrainingFeedback {
+    score: number;
+    feedback: string;
+}
 
 export default function TrainingPage() {
     const router = useRouter();
@@ -13,16 +20,16 @@ export default function TrainingPage() {
     const [grade, setGrade] = useState('10');
 
     // Session
-    const [questions, setQuestions] = useState<any[]>([]);
+    const [questions, setQuestions] = useState<Question[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [answer, setAnswer] = useState('');
-    const [feedback, setFeedback] = useState<any>(null);
+    const [feedback, setFeedback] = useState<TrainingFeedback | SubmissionAnswer | null>(null);
 
     const startTraining = async () => {
         setLoading(true);
         try {
             const token = localStorage.getItem('token');
-            const res = await fetch('http://localhost:8000/questions/adaptive', {
+            const res = await fetch(`${API_BASE_URL}/questions/adaptive`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -34,7 +41,7 @@ export default function TrainingPage() {
                     count: 1
                 })
             });
-            const data = await res.json();
+            const data: Question[] = await res.json();
             if (data && data.length > 0) {
                 setQuestions(prev => [...prev, ...data]);
                 setStarted(true);
@@ -52,7 +59,7 @@ export default function TrainingPage() {
         try {
             const token = localStorage.getItem('token');
             const currentQ = questions[currentIndex];
-            const res = await fetch('http://localhost:8000/training/submit', {
+            const res = await fetch(`${API_BASE_URL}/training/submit`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -65,7 +72,7 @@ export default function TrainingPage() {
                 })
             });
 
-            const result = await res.json();
+            const result: SubmissionAnswer = await res.json();
             setFeedback(result);
 
         } catch (err) {

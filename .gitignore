@@ -32,3 +32,6 @@ yarn-error.log*
 
 # Artifacts
 workflow_report.pdf
+backend/app.db
+backend/__pycache__/
+ai_engine/__pycache__/

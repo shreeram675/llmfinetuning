@@ -1,53 +1,52 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import { API_BASE_URL } from '@/lib/api';
+import type { Assignment, Submission } from '@/lib/types';
 
 export default function TakeAssignmentPage() {
     const params = useParams();
     const router = useRouter();
-    const [assignment, setAssignment] = useState<any>(null);
+    const assignmentId = Array.isArray(params.id) ? params.id[0] : params.id;
+    const [assignment, setAssignment] = useState<Assignment | null>(null);
     const [answers, setAnswers] = useState<Record<number, string>>({});
     const [submitting, setSubmitting] = useState(false);
-    const [result, setResult] = useState<any>(null);
+    const [result, setResult] = useState<Submission | null>(null);
 
-    // Load state
-    useEffect(() => {
-        fetchAssignment();
-    }, [params.id]);
-
-    const fetchAssignment = async () => {
-        const token = localStorage.getItem('token');
-
-        // 1. Fetch Assignment Details
-        const res = await fetch(`http://localhost:8000/assignments/${params.id}`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-
-        if (res.ok) {
-            const data = await res.json();
-            setAssignment(data);
-
-            // 2. Check for existing submission
-            checkExistingSubmission(token);
-        }
-    };
-
-    const checkExistingSubmission = async (token: string | null) => {
+    const checkExistingSubmission = useCallback(async (token: string | null) => {
         try {
-            const res = await fetch(`http://localhost:8000/assignments/${params.id}/my_submission`, {
+            const res = await fetch(`${API_BASE_URL}/assignments/${assignmentId}/my_submission`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) {
-                const data = await res.json();
+                const data: Submission | null = await res.json();
                 if (data) {
                     setResult(data);
                 }
             }
         } catch (e) {
-            console.error("Failed to check existing submission", e);
+            console.error('Failed to check existing submission', e);
         }
-    }
+    }, [assignmentId]);
+
+    const fetchAssignment = useCallback(async () => {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_BASE_URL}/assignments/${assignmentId}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (res.ok) {
+            const data: Assignment = await res.json();
+            setAssignment(data);
+            await checkExistingSubmission(token);
+        }
+    }, [assignmentId, checkExistingSubmission]);
+
+    // Load state
+    useEffect(() => {
+        fetchAssignment();
+    }, [fetchAssignment]);
 
     const handleSubmit = async () => {
         setSubmitting(true);
@@ -58,7 +57,7 @@ export default function TakeAssignmentPage() {
                 student_response: resp
             }));
 
-            const res = await fetch(`http://localhost:8000/assignments/${params.id}/submit`, {
+            const res = await fetch(`${API_BASE_URL}/assignments/${assignmentId}/submit`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -67,9 +66,9 @@ export default function TakeAssignmentPage() {
                 body: JSON.stringify({ answers: formattedAnswers })
             });
 
-            const data = await res.json();
+            const data: Submission = await res.json();
             setResult(data);
-        } catch (err) {
+        } catch {
             alert('Submission failed');
         } finally {
             setSubmitting(false);
@@ -105,13 +104,13 @@ export default function TakeAssignmentPage() {
                         )}
                         {result.teacher_comment && (
                             <div className="mt-6 p-4 bg-white/5 rounded-lg border border-white/5 text-gray-300 italic max-w-2xl mx-auto">
-                                Teacher's Note: "{result.teacher_comment}"
+                                Teacher&apos;s Note: &quot;{result.teacher_comment}&quot;
                             </div>
                         )}
                     </div>
 
                     <div className="space-y-6">
-                        {result.answers?.map((ans: any, idx: number) => (
+                        {result.answers?.map((ans, idx: number) => (
                             <div key={ans.id} className="glass-panel p-6 border-l-4 border-l-primary">
                                 <div className="flex justify-between items-start mb-4">
                                     <h3 className="font-bold text-lg"><span className="text-gray-500 mr-2">Q{idx + 1}.</span> {ans.question?.text}</h3>
@@ -159,7 +158,7 @@ export default function TakeAssignmentPage() {
                 </div>
 
                 <div className="space-y-8">
-                    {assignment.questions?.map((q: any, idx: number) => (
+                    {assignment.questions?.map((q, idx: number) => (
                         <div key={q.id} className="glass-panel p-6">
                             <p className="font-medium text-lg mb-4"><span className="text-primary mr-2">Q{idx + 1}.</span> {q.text}</p>
                             <p className="text-xs text-gray-500 mb-2 text-right">Marks: {q.marks}</p>

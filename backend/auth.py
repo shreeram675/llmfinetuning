@@ -1,14 +1,17 @@
 from datetime import datetime, timedelta
 from typing import Optional
+import os
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from fastapi.security import OAuth2PasswordBearer
-from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
-import models, database
 
-# SECRET_KEY should be in an env file in production
-SECRET_KEY = "your-secret-key-keep-it-secret"
+import database
+import models
+
+SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-change-me")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 

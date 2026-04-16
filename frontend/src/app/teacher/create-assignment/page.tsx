@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { API_BASE_URL } from '@/lib/api';
+import type { Question } from '@/lib/types';
 
 const SUBJECTS_BY_CLASS: Record<number, string[]> = {
     6: ['Math', 'Science', 'English', 'Social Science', 'Hindi'],
@@ -12,8 +14,6 @@ const SUBJECTS_BY_CLASS: Record<number, string[]> = {
     11: ['Physics', 'Chemistry', 'Math', 'Biology', 'English', 'Computer Science'],
     12: ['Physics', 'Chemistry', 'Math', 'Biology', 'English', 'Computer Science']
 };
-
-const BLOOM_LEVELS = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 
 export default function CreateAssignmentPage() {
     const router = useRouter();
@@ -32,7 +32,7 @@ export default function CreateAssignmentPage() {
     const [count] = useState(1);
     const [prompt, setPrompt] = useState('');
 
-    const [generatedQuestions, setGeneratedQuestions] = useState<any[]>([]);
+    const [generatedQuestions, setGeneratedQuestions] = useState<Question[]>([]);
 
     const handleGenerate = async () => {
         setLoading(true);
@@ -41,7 +41,7 @@ export default function CreateAssignmentPage() {
             const token = localStorage.getItem('token');
             const generationMode = 'AI_PROMPT';
 
-            const res = await fetch('http://127.0.0.1:8000/questions/generate', {
+            const res = await fetch(`${API_BASE_URL}/questions/generate`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -59,7 +59,7 @@ export default function CreateAssignmentPage() {
                     prompt: prompt
                 })
             });
-            const data = await res.json();
+            const data = await res.json() as { questions?: Question[]; assignment_title?: string; detail?: string };
             if (data.questions) {
                 setGeneratedQuestions(data.questions);
                 if (data.assignment_title) setTitle(data.assignment_title);
@@ -67,8 +67,8 @@ export default function CreateAssignmentPage() {
             } else {
                 throw new Error(data.detail || 'Failed to generate questions');
             }
-        } catch (err: any) {
-            alert(err.message || 'Failed to generate questions');
+        } catch (err: unknown) {
+            alert(err instanceof Error ? err.message : 'Failed to generate questions');
         } finally {
             setLoading(false);
         }
@@ -78,7 +78,7 @@ export default function CreateAssignmentPage() {
         setLoading(true);
         try {
             const token = localStorage.getItem('token');
-            await fetch('http://127.0.0.1:8000/assignments', {
+            await fetch(`${API_BASE_URL}/assignments`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -96,7 +96,7 @@ export default function CreateAssignmentPage() {
                 })
             });
             router.push('/dashboard');
-        } catch (err) {
+        } catch {
             alert('Failed to publish assignment');
         } finally {
             setLoading(false);
@@ -154,7 +154,7 @@ export default function CreateAssignmentPage() {
                                     </p>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                                     <div className="md:col-span-1">
                                         <label className="block text-lg font-bold text-gray-200 mb-2">Assignment Title</label>
                                         <input
@@ -162,6 +162,15 @@ export default function CreateAssignmentPage() {
                                             value={title}
                                             onChange={e => setTitle(e.target.value)}
                                             placeholder="e.g., Physics Mid-Term"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-lg font-bold text-gray-200 mb-2">Topic</label>
+                                        <input
+                                            className="input-field w-full text-lg p-4"
+                                            value={topic}
+                                            onChange={e => setTopic(e.target.value)}
+                                            placeholder="e.g., Heredity"
                                         />
                                     </div>
                                     <div>
@@ -199,7 +208,7 @@ export default function CreateAssignmentPage() {
                                 </div>
 
                                 <div className="flex-1 flex flex-col">
-                                    <label className="block text-lg font-bold text-gray-200 mb-2">Teacher's Instruction</label>
+                                    <label className="block text-lg font-bold text-gray-200 mb-2">Teacher&apos;s Instruction</label>
                                     <div className="relative flex-1 flex flex-col">
                                         <textarea
                                             className="input-field w-full h-full min-h-[200px] resize-none p-6 text-base leading-relaxed focus:bg-slate-900/80 transition-colors"

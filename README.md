@@ -1,13 +1,13 @@
-# NewAIML - AI-Powered Education Platform
+# AdaptiveAI - AI-Powered Education Platform
 
-This project is an AI-powered education platform that facilitates student learning and teacher management. It features a Next.js frontend and a Python backend, leveraging a local or remote AI model for generating educational content.
+This project is an AI-powered education platform for student practice, teacher-managed assignments, AI-assisted question generation, and submission review. It includes a Next.js frontend, a FastAPI backend, and an LLM-powered assessment engine with support for both local inference and Gemini-based generation.
 
 ## Project Structure
 
 - **frontend/**: A Next.js application for the user interface (Student and Teacher dashboards).
-- **backend/**: A Python-based API server (Flask/FastAPI) handling authentication and business logic.
+- **backend/**: A FastAPI server handling authentication, assignment workflows, analytics, and grading.
 - **ai_engine/**: Core AI logic for generating questions, assessments, and adaptive training content.
-- **start_backend.sh**: Helper script to start the backend server.
+- **start_backend.sh**: Helper script to start the backend server on Unix-like systems.
 
 ## Prerequisites
 
@@ -26,7 +26,10 @@ Navigate to the root directory and set up the Python environment.
 python3 -m venv venv
 source venv/bin/activate  # On Windows use `venv\Scripts\activate`
 
-# Install dependencies
+# Install backend dependencies
+pip install -r backend/requirements.txt
+
+# Optional: install training/inference dependencies
 pip install -r ai_engine/requirements.txt
 ```
 
@@ -45,15 +48,16 @@ yarn install
 
 ### Start the Backend
 
-You can use the provided helper script or run it manually.
+You can use the provided helper script on Unix-like systems or run the backend manually.
 
 ```bash
 # From the root directory
 chmod +x start_backend.sh
 ./start_backend.sh
 
-# OR manually (assuming app is in backend/main.py or similar)
-python backend/auth.py # or the entry point for your backend
+# OR manually
+cd backend
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 ### Start the Frontend
@@ -74,15 +78,7 @@ The frontend will be available at [http://localhost:3000](http://localhost:3000)
 - **Adaptive Training**: Adjusts difficulty based on student performance.
 - **Analytics**: Visualization of student progress.
 
-## Workflow & Methodology Report
+## Notes
 
-A detailed report on the workflow technology and methodology used in this project can be found in `workflow_report.pdf` (generated from `workflow_report.md`).
-
-## Contributing
-
-1. Fork the repository.
-2. Create a new feature branch (`git checkout -b feature/AmazingFeature`).
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`).
-4. Push to the branch (`git push origin feature/AmazingFeature`).
-5. Open a Pull Request.
-# llm-finetune
+- Gemini-based generation requires `GEMINI_API_KEY` to be available, or a key to be provided through the request payload.
+- The repository currently contains large model and dataset artifacts. Those should be moved to external storage or Git LFS before publishing to GitHub.

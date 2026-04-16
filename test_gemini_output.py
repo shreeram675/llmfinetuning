@@ -6,8 +6,9 @@ sys.path.append(os.path.abspath('.'))
 from ai_engine.gemini_service import GeminiService
 import json
 
-# Use the key from main.py
-api_key = "AIzaSyDmpLHcmbu5DDXpH6aJkDAmzMwSTT0z3qA"
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    raise RuntimeError("Set GEMINI_API_KEY before running this script.")
 
 print("Initializing GeminiService...")
 service = GeminiService(api_key=api_key)

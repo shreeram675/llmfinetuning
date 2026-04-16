@@ -1,50 +1,57 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import { API_BASE_URL } from '@/lib/api';
+import type { Submission, SubmissionAnswer } from '@/lib/types';
+
+type EditState = Record<number, { score: string | number, feedback: string }>;
 
 export default function ReviewSubmissionsPage() {
     const { id } = useParams();
     const router = useRouter();
-    const [submissions, setSubmissions] = useState<any[]>([]);
+    const [submissions, setSubmissions] = useState<Submission[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeSubmission, setActiveSubmission] = useState<any>(null); // For detail view
+    const [activeSubmission, setActiveSubmission] = useState<Submission | null>(null);
 
     // Edit States
-    const [edits, setEdits] = useState<Record<number, { score: string | number, feedback: string }>>({});
-    const [activeComment, setActiveComment] = useState("");
+    const [edits, setEdits] = useState<EditState>({});
+    const [activeComment, setActiveComment] = useState('');
 
-    useEffect(() => {
-        fetchSubmissions();
-    }, []);
-
-    const fetchSubmissions = async () => {
+    const fetchSubmissions = useCallback(async () => {
         try {
             const token = localStorage.getItem('token');
-            const res = await fetch(`http://localhost:8000/assignments/${id}/submissions`, {
+            const res = await fetch(`${API_BASE_URL}/assignments/${id}/submissions`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
-            const data = await res.json();
+            const data: Submission[] = await res.json();
             setSubmissions(data);
         } catch (err) {
             console.error(err);
         } finally {
             setLoading(false);
         }
-    };
+    }, [id]);
 
-    const openSubmission = (sub: any) => {
+    useEffect(() => {
+        fetchSubmissions();
+    }, [fetchSubmissions]);
+
+    const openSubmission = (sub: Submission) => {
         setActiveSubmission(sub);
-        setActiveComment(sub.teacher_comment || "");
+        setActiveComment(sub.teacher_comment || '');
         // Initialize edits with current values
-        const initialEdits: any = {};
-        sub.answers.forEach((ans: any) => {
-            initialEdits[ans.id] = { score: ans.score, feedback: ans.feedback || "" };
+        const initialEdits: EditState = {};
+        sub.answers.forEach((ans: SubmissionAnswer) => {
+            initialEdits[ans.id] = { score: ans.score, feedback: ans.feedback || '' };
         });
         setEdits(initialEdits);
     };
 
     const handleRectify = async () => {
+        if (!activeSubmission) {
+            return;
+        }
         try {
             const token = localStorage.getItem('token');
             const updates = Object.keys(edits).map(ansId => ({
@@ -59,7 +66,7 @@ export default function ReviewSubmissionsPage() {
                 teacher_comment: activeComment
             };
 
-            const res = await fetch(`http://localhost:8000/submissions/${activeSubmission.id}/rectify`, {
+            const res = await fetch(`${API_BASE_URL}/submissions/${activeSubmission.id}/rectify`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -69,15 +76,15 @@ export default function ReviewSubmissionsPage() {
             });
 
             if (res.ok) {
-                alert("Marks updated and released to student!");
+                alert('Marks updated and released to student!');
                 setActiveSubmission(null);
                 fetchSubmissions();
             } else {
-                alert("Failed to update");
+                alert('Failed to update');
             }
         } catch (e) {
             console.error(e);
-            alert("Error updating");
+            alert('Error updating');
         }
     };
 
@@ -126,13 +133,13 @@ export default function ReviewSubmissionsPage() {
                         </div>
 
                         <div className="space-y-6 mb-8">
-                            {activeSubmission.answers.map((ans: any, idx: number) => {
+                            {activeSubmission.answers.map((ans, idx: number) => {
                                 const editState = edits[ans.id] || { score: ans.score, feedback: ans.feedback };
                                 return (
                                     <div key={ans.id} className="glass-panel p-6 border-l-4 border-l-primary">
                                         <div className="mb-4">
                                             <p className="text-xs text-gray-400 uppercase mb-1">Question {idx + 1}</p>
-                                            <p className="text-lg font-medium mb-4">{ans.question?.text || "Question Text Unavailable"}</p>
+                                            <p className="text-lg font-medium mb-4">{ans.question?.text || 'Question Text Unavailable'}</p>
 
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                                 <div className="p-4 bg-white/5 rounded">
@@ -141,7 +148,7 @@ export default function ReviewSubmissionsPage() {
                                                 </div>
                                                 <div className="p-4 bg-green-500/10 rounded border border-green-500/20">
                                                     <span className="text-xs text-green-400 block mb-1">Correct Answer</span>
-                                                    <p>{ans.question?.answer || "N/A"}</p>
+                                                    <p>{ans.question?.answer || 'N/A'}</p>
                                                 </div>
                                             </div>
                                         </div>

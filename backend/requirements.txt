@@ -2,6 +2,7 @@ fastapi
 uvicorn
 sqlalchemy
 pydantic
+python-multipart
 python-jose[cryptography]
 passlib[bcrypt]
 pandas
@@ -10,3 +11,4 @@ peft
 torch
 accelerate
 bitsandbytes
+google-generativeai

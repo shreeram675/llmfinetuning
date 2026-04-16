@@ -1,35 +1,29 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import StudentAnalytics from '@/components/StudentAnalytics';
+import { API_BASE_URL } from '@/lib/api';
+import type { Assignment } from '@/lib/types';
 
 export default function Dashboard() {
-    const [role, setRole] = useState<string | null>(null);
-    const [assignments, setAssignments] = useState<any[]>([]);
+    const [role] = useState<string | null>(() => {
+        if (typeof window === 'undefined') {
+            return null;
+        }
+        return localStorage.getItem('role');
+    });
+    const [assignments, setAssignments] = useState<Assignment[]>([]);
     const router = useRouter();
 
-    useEffect(() => {
-        const token = localStorage.getItem('token');
-        const userRole = localStorage.getItem('role');
-
-        if (!token) {
-            router.push('/login');
-        } else {
-            setRole(userRole);
-            fetchAssignments(token);
-        }
-    }, [router]);
-
-    const fetchAssignments = async (token: string) => {
+    const fetchAssignments = useCallback(async (token: string) => {
         try {
-            // Use 127.0.0.1 instead of localhost to avoid IPv6/v4 resolution issues
-            const res = await fetch('http://127.0.0.1:8000/assignments', {
+            const res = await fetch(`${API_BASE_URL}/assignments`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) {
-                const data = await res.json();
+                const data: Assignment[] = await res.json();
                 setAssignments(data);
             } else if (res.status === 401) {
                 localStorage.removeItem('token');
@@ -39,7 +33,20 @@ export default function Dashboard() {
         } catch (err) {
             console.error(err);
         }
-    };
+    }, [router]);
+
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+
+        if (!token) {
+            router.push('/login');
+        } else {
+            const timeoutId = window.setTimeout(() => {
+                void fetchAssignments(token);
+            }, 0);
+            return () => window.clearTimeout(timeoutId);
+        }
+    }, [fetchAssignments, router]);
 
     if (!role) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
 
@@ -113,7 +120,7 @@ export default function Dashboard() {
                                 No assignments found.
                             </div>
                         ) : (
-                            assignments.map((a: any) => (
+                            assignments.map((a) => (
                                 <div key={a.id} className="glass-panel p-6 hover:border-primary/50 transition-colors">
                                     <div className="flex justify-between items-start mb-2">
                                         <h3 className="text-xl font-semibold">{a.title}</h3>
@@ -145,7 +152,7 @@ export default function Dashboard() {
                                                 onClick={async () => {
                                                     if (confirm('Are you sure you want to delete this assignment?')) {
                                                         const token = localStorage.getItem('token');
-                                                        await fetch(`http://localhost:8000/assignments/${a.id}`, {
+                                                        await fetch(`${API_BASE_URL}/assignments/${a.id}`, {
                                                             method: 'DELETE',
                                                             headers: { 'Authorization': `Bearer ${token}` }
                                                         });

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function LoginPage() {
     const [email, setEmail] = useState('');
@@ -21,7 +22,7 @@ export default function LoginPage() {
             formData.append('username', email);
             formData.append('password', password);
 
-            const res = await fetch('http://localhost:8000/token', {
+            const res = await fetch(`${API_BASE_URL}/token`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: formData,
@@ -34,14 +35,14 @@ export default function LoginPage() {
             const data = await res.json();
             localStorage.setItem('token', data.access_token);
 
-            const userRes = await fetch('http://localhost:8000/users/me', {
+            const userRes = await fetch(`${API_BASE_URL}/users/me`, {
                 headers: { 'Authorization': `Bearer ${data.access_token}` }
             });
             const userData = await userRes.json();
             localStorage.setItem('role', userData.role);
 
             router.push('/dashboard');
-        } catch (err) {
+        } catch {
             setError('Login failed. Please check your credentials.');
         } finally {
             setLoading(false);
@@ -109,7 +110,7 @@ export default function LoginPage() {
 
                     <div className="mt-10 border-t border-white/5 pt-8">
                         <p className="text-center text-slate-400">
-                            Don't have an account?{' '}
+                            Don&apos;t have an account?{' '}
                             <a href="/register" className="text-blue-400 hover:text-blue-300 font-bold transition-colors">
                                 Create one here
                             </a>

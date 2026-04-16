@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { API_BASE_URL } from '@/lib/api';
 
 export default function RegisterPage() {
     const [email, setEmail] = useState('');
@@ -18,7 +19,7 @@ export default function RegisterPage() {
         setError('');
 
         try {
-            const res = await fetch('http://localhost:8000/register', {
+            const res = await fetch(`${API_BASE_URL}/register`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -35,8 +36,8 @@ export default function RegisterPage() {
             }
 
             router.push('/login');
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Registration failed');
         } finally {
             setLoading(false);
         }

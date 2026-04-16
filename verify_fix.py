@@ -15,7 +15,11 @@ except ImportError:
 
 print("Testing GeminiService with updated model...")
 
-service = GeminiService(api_key="AIzaSyDGq6fKoFAA6PlEPKRPFuzdugFkjFjRv5E")
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    raise RuntimeError("Set GEMINI_API_KEY before running this script.")
+
+service = GeminiService(api_key=api_key)
 
 if not service.model:
     print("FAILED: Model not initialized.")
