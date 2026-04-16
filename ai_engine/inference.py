@@ -1,12 +1,15 @@
-import torch
 import json
 import os
+import tempfile
+
+import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import PeftModel
 
 class AIInferenceService:
     def log_debug(self, msg):
-        with open("/tmp/ai_engine_debug.log", "a") as f:
+        log_path = os.path.join(tempfile.gettempdir(), "ai_engine_debug.log")
+        with open(log_path, "a", encoding="utf-8") as f:
             f.write(f"{msg}\n")
 
     def __init__(self, model_path="edu_lora_model"):
@@ -325,6 +328,15 @@ Evaluation:
         return self.tokenizer.decode(outputs[0], skip_special_tokens=True).split("Evaluation:\n")[-1]
 
 if __name__ == "__main__":
-    # Test
     service = AIInferenceService()
-    print(service.generate_question("Physics", 12, "Electric Charges", "easy", "Remember"))
+    print(
+        service.generate_assessment(
+            mode="MANUAL_CONFIGURATION",
+            subject="Physics",
+            grade=12,
+            topic="Electric Charges",
+            difficulty="easy",
+            bloom_level="Remember",
+            count=1,
+        )
+    )

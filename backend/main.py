@@ -1,24 +1,28 @@
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import List, Optional
-import sys
 import os
+import sys
 
 # Allow importing from ai_engine
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-import models, schemas, auth, database
+import auth
+import database
+import models
+import schemas
 
 models.Base.metadata.create_all(bind=database.engine)
 
-# Local Schema (since not in schemas.py yet)
-from pydantic import BaseModel
+
 class GradeUpdateItem(BaseModel):
     answer_id: int
     score: float
     feedback: Optional[str] = None
+
 
 class GradeUpdateRequest(BaseModel):
     updates: List[GradeUpdateItem]
@@ -30,14 +34,26 @@ class GradeUpdateRequest(BaseModel):
 _ai_service = None
 _gemini_service = None
 
-def get_gemini_service():
+
+def get_gemini_service(api_key: Optional[str] = None):
     global _gemini_service
+    try:
+        from ai_engine.gemini_service import GeminiService
+    except Exception as e:
+        print(f"Gemini import failed: {e}")
+        return None
+
+    # Request-scoped keys should not be cached globally.
+    if api_key:
+        try:
+            return GeminiService(api_key=api_key)
+        except Exception as e:
+            print(f"Gemini Init Failed: {e}")
+            return None
+
     if _gemini_service is None:
         try:
-            from ai_engine.gemini_service import GeminiService
-            # Hardcoded key as per user request
-            api_key = "AIzaSyDGq6fKoFAA6PlEPKRPFuzdugFkjFjRv5E" 
-            _gemini_service = GeminiService(api_key=api_key) 
+            _gemini_service = GeminiService()
         except Exception as e:
             print(f"Gemini Init Failed: {e}")
             return None
@@ -64,6 +80,78 @@ def get_ai_service():
         raise HTTPException(status_code=500, detail="AI Engine failed to initialize correctly. Please check server logs.")
         
     return _ai_service
+
+
+OBJECTIVE_TYPES = {
+    models.QuestionType.MCQ,
+    models.QuestionType.TRUE_FALSE,
+    models.QuestionType.FILL_IN_BLANKS,
+}
+
+
+def _answers_match(student_response: str, correct_answer: str) -> bool:
+    student_clean = (student_response or "").strip().lower()
+    correct_clean = (correct_answer or "").strip().lower()
+
+    if not student_clean or not correct_clean:
+        return False
+
+    if student_clean == correct_clean:
+        return True
+
+    # Allow "a" to match answers like "A. Paris".
+    if len(student_clean) == 1 and correct_clean.startswith(student_clean):
+        return True
+
+    return False
+
+
+def _extract_ai_score(feedback_raw: str, max_marks: float) -> float:
+    try:
+        for line in feedback_raw.splitlines():
+            if "Score:" in line:
+                raw_score = float(line.split("Score:")[1].split("/")[0].strip())
+                return (raw_score / 10.0) * max_marks
+    except Exception:
+        pass
+    return 0.0
+
+
+def _grade_submission_answer(
+    question: models.Question,
+    student_response: str,
+    ai_service=None,
+):
+    if question.type in OBJECTIVE_TYPES:
+        if _answers_match(student_response, question.answer):
+            return question.marks, "Correct! " + (question.explanation or "")
+        return 0, f"Incorrect. The correct answer is {question.answer}. " + (question.explanation or "")
+
+    if ai_service and ai_service.model:
+        feedback_raw = ai_service.grade_answer(question.text, question.answer, student_response)
+        return _extract_ai_score(feedback_raw, question.marks), feedback_raw
+
+    return 0, "AI Grading unavailable. Pending review."
+
+
+def _apply_grade_updates(
+    submission: models.Submission,
+    request: GradeUpdateRequest,
+):
+    total_score = 0
+    update_map = {u.answer_id: u for u in request.updates}
+
+    for ans in submission.answers:
+        if ans.id in update_map:
+            update = update_map[ans.id]
+            ans.score = update.score
+            if update.feedback is not None:
+                ans.feedback = update.feedback
+        total_score += ans.score
+
+    submission.total_score = total_score
+    submission.teacher_comment = request.teacher_comment
+    submission.is_approved = True
 
 app = FastAPI(title="Curriculum-Aligned Assessment System API")
 
@@ -118,7 +206,7 @@ def generate_questions(request: schemas.AssessmentEngineRequest, current_user: m
         raise HTTPException(status_code=403, detail="Only teachers can generate questions")
     
     if request.provider == "gemini":
-        ai_service = get_gemini_service()
+        ai_service = get_gemini_service(request.gemini_api_key)
         if not ai_service:
              raise HTTPException(status_code=500, detail="Gemini Service failed to initialize.")
     else:
@@ -513,6 +601,7 @@ def create_assignment(assignment: schemas.AssignmentCreate, current_user: models
             answer=q.answer,
             marks=q.marks, # Ensure marks are saved
             explanation=q.explanation, # Ensure explanation saved
+            grading_criteria=q.grading_criteria,
             assignment_id=db_assignment.id
         )
         db.add(db_question)
@@ -586,13 +675,16 @@ def get_assignment_submissions(assignment_id: int, current_user: models.User = D
 def submit_assignment(assignment_id: int, submission: schemas.SubmissionCreate, current_user: models.User = Depends(auth.get_current_active_user), db: Session = Depends(database.get_db)):
     if current_user.role != models.UserRole.STUDENT:
         raise HTTPException(status_code=403, detail="Only students can submit assignments")
-        
+
+    assignment = db.query(models.Assignment).filter(models.Assignment.id == assignment_id).first()
+    if not assignment:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+
     try:
         ai_service = get_ai_service()
-        if not ai_service or ai_service.model is None:
-             pass # Will fallback gracefully
     except Exception as e:
         print(f"AI Service Error during submission: {e}")
+        ai_service = None
 
     total_score = 0
     db_submission = models.Submission(
@@ -608,45 +700,15 @@ def submit_assignment(assignment_id: int, submission: schemas.SubmissionCreate, 
         question = db.query(models.Question).filter(models.Question.id == ans.question_id).first()
         if not question:
             continue
-            
-        score = 0
-        feedback = ""
-        
-        # Deterministic Check
-        is_objective = question.type in [models.QuestionType.MCQ, models.QuestionType.TRUE_FALSE, models.QuestionType.FILL_IN_BLANKS]
-        if is_objective:
-             # Normalize
-            student_clean = ans.student_response.strip().lower()
-            correct_clean = question.answer.strip().lower()
-            
-            match = False
-            if student_clean == correct_clean:
-                match = True
-            elif len(student_clean) == 1 and student_clean in correct_clean[:5]: # "A" in "A. Paris"
-                match = True
-                
-            if match:
-                score = question.marks
-                feedback = "Correct! " + (question.explanation or "")
-            else:
-                score = 0
-                feedback = f"Incorrect. The correct answer is {question.answer}. " + (question.explanation or "")
-        else:
-             # AI Grade
-             if ai_service and ai_service.model:
-                 feedback_raw = ai_service.grade_answer(question.text, question.answer, ans.student_response)
-                 try:
-                    lines = feedback_raw.split('\n')
-                    for line in lines:
-                        if "Score:" in line:
-                            raw_score = float(line.split("Score:")[1].split("/")[0].strip())
-                            score = (raw_score / 10.0) * question.marks
-                            break
-                 except:
-                    score = 0
-                 feedback = feedback_raw
-             else:
-                 feedback = "AI Grading unavailable."
+
+        if question.assignment_id != assignment_id:
+            continue
+
+        score, feedback = _grade_submission_answer(
+            question=question,
+            student_response=ans.student_response,
+            ai_service=ai_service,
+        )
 
         db_answer = models.SubmissionAnswer(
             submission_id=db_submission.id,
@@ -660,80 +722,36 @@ def submit_assignment(assignment_id: int, submission: schemas.SubmissionCreate, 
         
     db_submission.total_score = total_score
     db.commit()
+    db.refresh(db_submission)
     return db_submission
 
 @app.post("/submissions/{submission_id}/update_grade")
-def update_submission_grade(submission_id: int, updates: List[schemas.SubmissionAnswerCreate], total_score_override: Optional[float] = None, comment: Optional[str] = None, current_user: models.User = Depends(auth.get_current_active_user), db: Session = Depends(database.get_db)):
+def update_submission_grade(submission_id: int, request: GradeUpdateRequest, current_user: models.User = Depends(auth.get_current_active_user), db: Session = Depends(database.get_db)):
     if current_user.role != models.UserRole.TEACHER:
         raise HTTPException(status_code=403, detail="Only teachers can update grades")
-        
+
     submission = db.query(models.Submission).filter(models.Submission.id == submission_id).first()
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
-        
-    # Update individual answers
-    calculated_total = 0
-    for update in updates:
-        # Here we misuse SubmissionAnswerCreate slightly to pass id via question_id? 
-        # No, better define a new UpdateSchema or use question_id as key map.
-        # Let's assume the frontend sends question_id and new score/feedback logic is handled.
-        # Actually, let's look at schema: SubmissionAnswerCreate has question_id, student_response. 
-        # We need score and feedback update.
-        # Let's DO THIS MANUALLY since schema is tight.
-        pass
 
-    # Better approach: Accept a specific GradeUpdate schema or just dict
-    # But to save time/complexity, let's iterate existing answers and update if match found.
-    # The user wants "rectify".
-    
-    return {"message": "Use the /approve endpoint with updated logic or specific implementation"}
-
-class GradeUpdateItem(BaseModel):
-    answer_id: int
-    score: float
-    feedback: Optional[str] = None
-
-class GradeUpdateRequest(BaseModel):
-    updates: List[GradeUpdateItem]
-    teacher_comment: Optional[str] = None
+    _apply_grade_updates(submission, request)
+    db.commit()
+    db.refresh(submission)
+    return submission
 
 @app.post("/submissions/{submission_id}/rectify")
 def rectify_submission(submission_id: int, request: GradeUpdateRequest, current_user: models.User = Depends(auth.get_current_active_user), db: Session = Depends(database.get_db)):
     if current_user.role != models.UserRole.TEACHER:
         raise HTTPException(status_code=403, detail="Only teachers can rectify grades")
-        
+
     submission = db.query(models.Submission).filter(models.Submission.id == submission_id).first()
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
-        
-    total_score = 0
-    
-    # Map updates
-    update_map = {u.answer_id: u for u in request.updates}
-    
-    for ans in submission.answers:
-        if ans.id in update_map:
-            upd = update_map[ans.id]
-            ans.score = upd.score
-            if upd.feedback:
-                ans.feedback = upd.feedback
-        total_score += ans.score
-        
-    submission.total_score = total_score
-    if request.teacher_comment:
-        submission.teacher_comment = request.teacher_comment
-        
-    submission.is_approved = True # Auto approve on rectify
+
+    _apply_grade_updates(submission, request)
     db.commit()
     db.refresh(submission)
     return submission
-
-@app.get("/assignments/{assignment_id}/submissions", response_model=List[schemas.SubmissionResponse])
-def get_assignment_submissions(assignment_id: int, current_user: models.User = Depends(auth.get_current_active_user), db: Session = Depends(database.get_db)):
-    if current_user.role != models.UserRole.TEACHER:
-        raise HTTPException(status_code=403, detail="Only teachers can view submissions")
-    # Eager loading happens automatically with ORM relationships if defined, but loop handles it in schema
-    return db.query(models.Submission).filter(models.Submission.assignment_id == assignment_id).all()
 
 @app.get("/submissions/{submission_id}", response_model=schemas.SubmissionResponse)
 def get_submission_details(submission_id: int, current_user: models.User = Depends(auth.get_current_active_user), db: Session = Depends(database.get_db)):
@@ -752,21 +770,7 @@ def get_my_submission(assignment_id: int, current_user: models.User = Depends(au
         models.Submission.student_id == current_user.id
     ).order_by(models.Submission.id.desc()).first()
     
-    # Return None request is ok, frontend handles null
     return submission
-
-@app.post("/assignments/{assignment_id}/submit", response_model=schemas.SubmissionResponse)
-def submit_assignment(assignment_id: int, submission: schemas.SubmissionCreate, current_user: models.User = Depends(auth.get_current_active_user), db: Session = Depends(database.get_db)):
-    # ... (existing logic) ...
-    # Re-pasting the existing logic to ensure it's not deleted, 
-    # but since this is a REPLACE block, I must provide the full function if I'm covering it.
-    # To avoid huge context usage, I will just add the NEW endpoints above and keep the 'health_check' at bottom.
-    # Actually, the user asked to replace from line 540 (Health Check).
-    # I will insert the new endpoints BEFORE health check.
-    
-    pass 
-    
-# --- RE-DEFINING THE BOTTOM PART ---
 
 @app.get("/health")
 def health_check():

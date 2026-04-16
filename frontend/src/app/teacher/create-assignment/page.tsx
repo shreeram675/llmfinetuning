@@ -88,6 +88,10 @@ export default function CreateAssignmentPage() {
                     title,
                     description: `Generated via AI Prompt`,
                     standard,
+                    subject,
+                    topic,
+                    difficulty,
+                    bloom_level: bloomLevel,
                     questions: generatedQuestions
                 })
             });
