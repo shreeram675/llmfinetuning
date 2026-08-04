@@ -81,4 +81,4 @@ The frontend will be available at [http://localhost:3000](http://localhost:3000)
 ## Notes
 
 - Gemini-based generation requires `GEMINI_API_KEY` to be available, or a key to be provided through the request payload.
-- The repository currently contains large model and dataset artifacts. Those should be moved to external storage or Git LFS before publishing to GitHub.
+- The repository currently contains large model and dataset artifacts. 
